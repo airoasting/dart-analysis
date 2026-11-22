@@ -109,6 +109,20 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px; cursor
 .iconbtn:hover { background: var(--surface-2); }
 .iconbtn.theme { display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0; }
 .iconbtn.theme svg { display: block; }
+/* 테마 아이콘: 해는 빛살이 천천히 돌며 숨 쉬고, 달은 살짝 흔들리며 옆 별이 반짝인다. 누르면 돌며 바뀐다 */
+.iconbtn.theme svg { overflow: visible; }
+.sun-rays { transform-box: view-box; transform-origin: 12px 12px; animation: sun-spin 14s linear infinite; }
+.sun-core { transform-box: view-box; transform-origin: 12px 12px; animation: sun-pulse 3.2s ease-in-out infinite; }
+.moon-body { transform-box: view-box; transform-origin: 12px 12px; animation: moon-sway 5s ease-in-out infinite; }
+.moon-star { transform-box: view-box; transform-origin: 17.5px 5px; animation: star-twinkle 2.6s ease-in-out infinite; }
+.iconbtn.theme:hover .sun-rays { animation-duration: 3s; }
+.iconbtn.theme:hover .moon-star { animation-duration: 1.1s; }
+.iconbtn.theme.flip svg { animation: theme-flip .5s cubic-bezier(.3,1.5,.5,1); }
+@keyframes sun-spin { to { transform: rotate(360deg); } }
+@keyframes sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(.86); } }
+@keyframes moon-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes star-twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 45%, 60% { opacity: 1; transform: scale(1) rotate(45deg); } }
+@keyframes theme-flip { from { transform: rotate(-120deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .ico-sun { display: none !important; }
 :root[data-theme="dark"] .ico-sun { display: block !important; }
 :root[data-theme="dark"] .ico-moon { display: none !important; }
@@ -434,8 +448,8 @@ footer.site { max-width: 1440px; margin: 0 auto; padding-block: 18px 36px; paddi
         <div class="results" id="results" role="listbox" hidden></div>
       </div>
       <button class="iconbtn theme" id="theme" type="button" aria-label="어둡게 보기" title="어둡게 보기">
-        <svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
-        <svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="moon-body" d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/><path class="moon-star" d="M17.5 3.2v3.6M15.7 5h3.6" stroke-width="1.5"/></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle class="sun-core" cx="12" cy="12" r="4.2"/><path class="sun-rays" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
       </button>
     </div>
   </div>
@@ -1703,7 +1717,8 @@ const setBarH = () => document.documentElement.style.setProperty("--barh", `${do
 setBarH(); addEventListener("resize", setBarH);
 $("#theme").addEventListener("click", () => {
   const cur = document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const nx = cur === "dark" ? "light" : "dark"; applyTheme(nx); store.set("theme", nx); route(true);
+  const nx = cur === "dark" ? "light" : "dark"; applyTheme(nx);
+  const tb = $("#theme"); tb.classList.remove("flip"); void tb.offsetWidth; tb.classList.add("flip"); store.set("theme", nx); route(true);
 });
 document.addEventListener("click", e => {
   if (!e.target.closest(".def")) pop.hidden = true;
