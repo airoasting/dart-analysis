@@ -164,12 +164,56 @@ def unlisted_filers(aff_list, key, since="20250101"):
     return out
 
 
+def unlisted_filer_codes(key, start="20250701", end="20260630"):
+    """기간 안에 사업보고서를 낸 기타법인(비상장) 전체의 DART 고유번호. 고유번호 없이 부르면 DART가 기간을 3개월로
+    묶어서 3개월씩 나눠 받는다. 결과는 캐시한다(data/raw/corpcode/unlisted_filers_<start>_<end>.json)."""
+    import datetime as dt
+    path = RAW / "corpcode" / f"unlisted_filers_{start}_{end}.json"
+    if path.exists():
+        return set(json.loads(path.read_text(encoding="utf-8")))
+    d0, d9 = dt.datetime.strptime(start, "%Y%m%d").date(), dt.datetime.strptime(end, "%Y%m%d").date()
+    codes = set()
+    while d0 <= d9:
+        d1 = min(d9, (d0.replace(day=1) + dt.timedelta(days=92)).replace(day=1) - dt.timedelta(days=1))
+        page = 1
+        while True:
+            url = "https://opendart.fss.or.kr/api/list.json?" + urllib.parse.urlencode(
+                {"crtfc_key": key, "bgn_de": d0.strftime("%Y%m%d"), "end_de": d1.strftime("%Y%m%d"), "corp_cls": "E",
+                 "pblntf_detail_ty": "A001", "page_no": page, "page_count": 100})
+            with urllib.request.urlopen(url, timeout=60) as resp:
+                lst = json.loads(resp.read())
+            time.sleep(0.8)
+            if lst.get("status") != "000":
+                break
+            codes |= {r["corp_code"] for r in lst["list"] if "사업보고서" in r["report_nm"]}
+            if page >= int(lst.get("total_page", 1)):
+                break
+            page += 1
+        print(f"  비상장 사업보고서 제출사 {d0}~{d1}: 누적 {len(codes)}곳")
+        d0 = d1 + dt.timedelta(days=1)
+    path.write_text(json.dumps(sorted(codes)), encoding="utf-8")
+    return codes
+
+
+def unlisted_filers_all(aff_list, key):
+    """모든 그룹: 상장사와 별개로, 사업보고서를 내는 비상장 소속회사를 법인등록번호로 찾는다.
+    (2026-11-29 추가. 신동빈 회장 보수가 호텔롯데·롯데물산을 빼고 집계돼 기사 숫자와 달랐다.)"""
+    by_jno = {x["jurir_no"]: x for x in aff_list}
+    out = []
+    for cc in sorted(unlisted_filer_codes(key)):
+        d = company_info(cc, key)
+        jno = re.sub(r"\D", "", d.get("jurir_no", "") or "")
+        if d.get("status") == "000" and jno in by_jno:
+            out.append((by_jno[jno], d))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", type=int, default=50)
     ap.add_argument("--offline", action="store_true", help="API를 부르지 않고 캐시된 회사 정보만으로 매칭")
     ap.add_argument("--fill-unlisted", action="store_true",
-                    help="상장사가 없는 그룹은 사업보고서를 내는 비상장 소속회사로 채운다 (50대 그룹을 모두 담기 위해)")
+                    help="모든 그룹에서 사업보고서를 내는 비상장 소속회사를 더한다 (비상장 계열사 임원·보수를 빠뜨리지 않기 위해)")
     a = ap.parse_args()
     key = os.environ.get("DART_API_KEY") or sys.exit("DART_API_KEY 환경변수가 없다.")
 
@@ -200,9 +244,13 @@ def main():
                      "rank": x["rank"], "corp_code": d["corp_code"], "market": MARKET.get(d["corp_cls"], ""),
                      "ftc_name": x["ftc_name"], "jurir_no": x["jurir_no"], "financial": x["financial"]})
     if a.fill_unlisted:
-        empty = {(rk, g) for (rk, g), (n, k) in per_group.items() if k == 0}
-        cand = [x for x in aff if (x["rank"], x["group"]) in empty]
-        for x, d in unlisted_filers(cand, key):
+        have = {r["jurir_no"] for r in rows} | {x["jurir_no"] for x in aff if jm.get(x["jurir_no"])}
+        cand = [x for x in aff if x["rank"] <= a.top and x["jurir_no"] not in have]
+        for x, d in unlisted_filers_all(cand, key):
+            name = d["corp_name"]
+            if "리츠" in name or "코크렙" in name:
+                excluded.append(f"{x['group']} {name}")
+                continue
             per_group[(x["rank"], x["group"])][1] += 1
             rows.append({"group": x["group"], "company": d["stock_name"] or d["corp_name"], "stock_code": "",
                          "rank": x["rank"], "corp_code": d["corp_code"], "market": "비상장(사업보고서 제출)",
